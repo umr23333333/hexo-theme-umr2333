@@ -89,6 +89,8 @@ title内容可修改，如 title: 友情链接
 
 source\\_data\links.yml
 
+source\\_data\links_expired.yml *非必须
+
 links.yml文件模板：
 
 ```bash
@@ -97,6 +99,17 @@ link_list:
       link: https://www.umr2333.com/
       avatar: https://www.umr2333.com/img/avatar.jpg
       descr: 𝓐𝓵𝓵 𝓽𝓱𝓮 𝓪𝓬𝓬𝓲𝓭𝓮𝓷𝓽𝓼 𝓲𝓷 𝓵𝓲𝓯𝓮 𝓪𝓻𝓮 𝓪𝓬𝓽𝓾𝓪𝓵𝓵𝔂 𝓹𝓻𝓮𝓭𝓮𝓼𝓽𝓲𝓷𝓮𝓭.
+```
+
+<br>
+
+links_expired.yml文件模板：
+
+```bash
+- name: 示例站点
+  link: https://example.com
+  deleted_at: 2026-11-15
+  reason: 域名过期且长期无法访问
 ```
 
 <br>
