@@ -1,4 +1,4 @@
-<% 
+<%
   var linksEnabled = !(theme.links && theme.links.enable === false);
   var pageTitle = page.title || (theme.links && theme.links.title) || '友情链接';
   var pageIcon = (theme.links && theme.links.icon) || 'link';
@@ -7,11 +7,32 @@
 
   if (rawData) {
     if (Array.isArray(rawData)) {
-      linksList = rawData;
+      linksList = rawData.slice();
     } else if (rawData.link_list && Array.isArray(rawData.link_list)) {
-      linksList = rawData.link_list;
+      linksList = rawData.link_list.slice();
     } else if (rawData.links && Array.isArray(rawData.links)) {
-      linksList = rawData.links;
+      linksList = rawData.links.slice();
+    }
+  }
+
+  // Fisher-Yates 随机排序（不修改原数组）
+  for (var i = linksList.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = linksList[i];
+    linksList[i] = linksList[j];
+    linksList[j] = tmp;
+  }
+
+  // 独立失效友链数据源：source/_data/links_expired.yml（兼容 expired_links）
+  var rawExpired = site.data.links_expired || site.data.expired_links;
+  var expiredList = [];
+  if (rawExpired) {
+    if (Array.isArray(rawExpired)) {
+      expiredList = rawExpired;
+    } else if (rawExpired.list && Array.isArray(rawExpired.list)) {
+      expiredList = rawExpired.list;
+    } else if (rawExpired.links && Array.isArray(rawExpired.links)) {
+      expiredList = rawExpired.links;
     }
   }
 %>
@@ -104,6 +125,63 @@
     margin-top: 0 !important;
   }
 
+  /* 已失效友链折叠区 */
+
+  .links-expired-card {
+    margin-top: 16px;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .links-expired-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    user-select: none;
+  }
+
+  .links-expired-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .links-expired-chevron {
+    transition: transform 0.25s ease;
+  }
+
+  details[open] .links-expired-chevron {
+    transform: rotate(180deg);
+  }
+
+  .links-expired-body {
+    padding: 0 20px 18px;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  .links-expired-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    font-size: 0.9rem;
+  }
+
+  .links-expired-table th,
+  .links-expired-table td {
+    padding: 10px 8px;
+    text-align: left;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    word-break: break-word;
+  }
+
+  .links-expired-table th {
+    color: #666;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   /* 页面关闭提示 */
 
   .links-closed-card {
@@ -144,14 +222,18 @@
     background: rgba(48, 53, 64, 0.98) !important;
   }
 
-  html.dark .links-wrapper .link-desc-text {
+  html.dark .links-wrapper .link-desc-text,
+  html.dark .links-expired-table th {
     color: #b7c0d0 !important;
   }
 
-  html.dark .links-wrapper .link-name {
-    color: #e0e6f0 !important;
+  html.dark .links-expired-body,
+  html.dark .links-expired-table th,
+  html.dark .links-expired-table td {
+    border-color: rgba(255, 255, 255, 0.08);
   }
 
+  html.dark .links-wrapper .link-name,
   html.dark .links-wrapper .links-page-title {
     color: #e0e6f0 !important;
   }
@@ -175,7 +257,8 @@
     color: #e0e6f0;
   }
 
-  html.dark .links-wrapper .links-content-card a {
+  html.dark .links-wrapper .links-content-card a,
+  html.dark .links-expired-table td a {
     color: #9dc5ff;
   }
 
@@ -327,12 +410,80 @@
 
         <% } %>
 
-        <!-- 页面正文 -->
+        <!-- 页面正文（申请友链要求等） -->
         <% if (page.content && page.content.trim() !== '') { %>
           <div class="custom-card links-content-card mdui-typo"
                style="margin-top: 16px;">
             <%- page.content %>
           </div>
+        <% } %>
+
+        <!-- 已失效友链（默认折叠） -->
+        <% if (expiredList && expiredList.length > 0) { %>
+          <details class="custom-card links-expired-card">
+            <summary class="links-expired-summary">
+              <span>已失效友链（<%= expiredList.length %>）</span>
+              <i class="mdui-icon material-icons links-expired-chevron">expand_more</i>
+            </summary>
+            <div class="links-expired-body" style="overflow-x: auto;">
+              <table class="links-expired-table">
+                <thead>
+                  <tr>
+                    <th>名字</th>
+                    <th>网址</th>
+                    <th>删除日期</th>
+                    <th>删除原因</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% expiredList.forEach(function(item) { %>
+                    <tr>
+                      <td><%= item.name || '-' %></td>
+                      <td>
+                        <% if (item.link) { %>
+                          <a href="<%= item.link %>" target="_blank" rel="noopener noreferrer"><%= item.link %></a>
+                        <% } else { %>
+                          -
+                        <% } %>
+                      </td>
+                      <%
+  var rawDeleted = item.deleted_at || item.date;
+  var formattedDeleted = '-';
+  if (rawDeleted) {
+    if (typeof rawDeleted.format === 'function') {
+      formattedDeleted = rawDeleted.format('YYYY-MM-DD');
+    } else if (rawDeleted instanceof Date && !isNaN(rawDeleted.getTime())) {
+      formattedDeleted = rawDeleted.toISOString().slice(0, 10);
+    } else {
+      var strDeleted = String(rawDeleted).trim();
+      var matchYmd = strDeleted.match(/^(\d{4}-\d{2}-\d{2})/);
+      formattedDeleted = matchYmd ? matchYmd[1] : strDeleted;
+    }
+  }
+%>
+<td style="white-space: nowrap;">
+  <%= (function () {
+    var raw = item.deleted_at || item.date;
+    if (raw === null || raw === undefined) return '-';
+    var str = String(raw).trim();
+    if (!str || str === '-' || str === '未知') return '-';
+    if (typeof raw.format === 'function') return raw.format('YYYY-MM-DD');
+    if (raw instanceof Date) {
+      return isNaN(raw.getTime()) ? '-' : raw.toISOString().slice(0, 10);
+    }
+    var m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (m) return m[1];
+    var ts = Date.parse(str);
+    return isNaN(ts) ? str : new Date(ts).toISOString().slice(0, 10);
+  })() %>
+</td>
+                      <td><%= item.reason || '-' %></td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          </details>
         <% } %>
 
         <!-- Waline 评论区 -->

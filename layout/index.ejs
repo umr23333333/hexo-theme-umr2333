@@ -56,20 +56,21 @@
           </p>
 
           <!-- 社交按钮 -->
-          <% if (theme.social && theme.social.length > 0) { %>
-            <div class="profile-social">
-              <% theme.social.forEach(function(item) { %>
-                <a href="<%= item.link %>" target="_blank" rel="noopener" class="social-icon-btn" mdui-tooltip="{content: '<%= item.name %>'}">
-                  <% if (item.icon.indexOf('fa') !== -1) { %>
-                    <i class="<%= item.icon %>"></i>
-                  <% } else { %>
-                    <i class="mdui-icon material-icons"><%= item.icon %></i>
-                  <% } %>
-                </a>
-              <% }); %>
-            </div>
-          <% } %>
-        </div>
+<% if (theme.social && theme.social.length > 0) { %>
+  <div class="profile-social">
+    <% theme.social.forEach(function(item) { %>
+      <a href="<%= item.link %>" target="_blank" rel="noopener" class="social-icon-btn" mdui-tooltip="{content: '<%= item.name %>'}">
+        <% if (item.icon && (item.icon.startsWith('/') || item.icon.startsWith('http'))) { %>
+          <img src="<%= url_for(item.icon) %>" alt="<%= item.name %>" style="width: 20px; height: 20px; object-fit: contain; display: block;">
+        <% } else if (item.icon && item.icon.indexOf('fa') !== -1) { %>
+          <i class="<%= item.icon %>"></i>
+        <% } else { %>
+          <i class="mdui-icon material-icons"><%= item.icon %></i>
+        <% } %>
+      </a>
+    <% }); %>
+  </div>
+<% } %>
 
         <% if (hasAboutContent) { %>
           <div class="profile-divider"></div>

@@ -2,20 +2,54 @@
   var firstPost = site.posts.sort('date', 1).data[0];
   var defaultSince = (theme.since) ? theme.since : (firstPost ? firstPost.date.format('YYYY-MM-DD HH:mm:ss') : '2025-01-01 00:00:00');
   var hasWaline = theme.waline && theme.waline.enable && theme.waline.serverURL;
+
+  var fxConfig = theme.festival_fx || theme.falling_fx || theme.falling || theme.effect || {};
+  var fxEnabled = (fxConfig.enable !== undefined) ? Boolean(fxConfig.enable) : true;
+  var fwConfigEnabled = (fxConfig.fireworks !== undefined) ? Boolean(fxConfig.fireworks) : true;
+  var rawFxCount = (fxConfig.count !== undefined) ? fxConfig.count : (theme.fx_count !== undefined ? theme.fx_count : 45);
+  var parsedFxCount = parseInt(rawFxCount, 10);
+  var fxCount = Number.isFinite(parsedFxCount) && parsedFxCount >= 0 ? Math.min(parsedFxCount, 160) : 45;
+
+  var allItems = [];
+  if (site.posts && site.posts.length) {
+    allItems = allItems.concat(site.posts.toArray());
+  }
+  if (site.pages && site.pages.length) {
+    allItems = allItems.concat(site.pages.toArray());
+  }
+
+  var latestItem = null;
+  var latestTime = -Infinity;
+
+  allItems.forEach(function (item) {
+    if (item.published === false) return;
+    var mom = item.updated || item.date;
+    if (!mom) return;
+    var ts = typeof mom.valueOf === 'function' ? mom.valueOf() : new Date(mom).getTime();
+    if (Number.isFinite(ts) && ts > latestTime) {
+      latestTime = ts;
+      latestItem = item;
+    }
+  });
+
+  var latestMoment = latestItem ? (latestItem.updated || latestItem.date) : null;
 %>
-<div class="mdui-row main-post-container" data-dashboard-since="<%= defaultSince %>">
+<div class="mdui-row main-post-container"
+     data-dashboard-since="<%= defaultSince %>"
+     data-fx-enabled="<%= fxEnabled %>"
+     data-fx-fireworks="<%= fwConfigEnabled %>"
+     data-fx-count="<%= fxCount %>">
   <div class="mdui-col-xs-12 mdui-col-md-8 mdui-col-offset-md-2">
     <article class="post-detail-card" style="padding: 30px;">
       <h1 class="post-detail-title" style="margin-bottom: 20px;"><%= page.title %></h1>
-      
+
       <div class="post-detail-content mdui-typo">
         <p>欢迎来到站点数据统计与仪表盘中心。这里实时展示着本站的各项内容资产与访问数据。</p>
 
         <!-- 1. 博客内容资产 -->
         <h3 style="margin-top: 30px; font-size: 1.2rem; font-weight: 600;">📦 博客内容资产</h3>
         <div class="site-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin: 15px 0 30px 0;">
-          
-          <!-- 文章总数 -->
+
           <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
             <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
               <i class="fa-solid fa-file-lines" style="margin-right: 5px;"></i> 文章总数
@@ -25,8 +59,7 @@
             </div>
           </div>
 
-          <!-- 全站总字数 -->
-          <% 
+          <%
             var totalWords = 0;
             site.posts.forEach(function(post) {
               if (post.content) {
@@ -43,20 +76,15 @@
             </div>
           </div>
 
-          <!-- 最后更新时间 -->
-          <% 
-            var lastUpdated = site.posts.sort('updated', -1).data[0];
-          %>
           <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
             <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
               <i class="fa-solid fa-clock-rotate-left" style="margin-right: 5px;"></i> 最后更新
             </div>
             <div style="font-size: 1.05rem; font-weight: bold; margin-top: 5px; white-space: nowrap;">
-                <%= lastUpdated ? date(lastUpdated.updated, 'YYYY-MM-DD hh:mm A') : '无' %>
+              <%= latestMoment ? date(latestMoment, 'YYYY-MM-DD hh:mm A') : '无' %>
             </div>
           </div>
 
-          <!-- 智能获取建站时间的运行时间统计 -->
           <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
             <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
               <i class="fa-solid fa-hourglass-start" style="margin-right: 5px;"></i> 运行时间
@@ -68,6 +96,26 @@
 
         </div>
 
+        <!-- 当前时间与节日彩蛋 -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 30px; gap: 10px; flex-wrap: wrap;">
+          <h3 style="margin: 0; font-size: 1.2rem; font-weight: 600;">🕒 当前时间</h3>
+          <!-- 连续点击时间卡片 10 次后解锁显示 -->
+          <button type="button" id="festival-test-btn" class="festival-switch-btn" style="display: none;">
+            <i class="fa-solid fa-wand-magic-sparkles" style="margin-right: 4px;"></i>
+            <span id="festival-test-label">测试：自动识别</span>
+          </button>
+        </div>
+
+        <div id="live-time-card" class="stat-card live-time-card" style="padding: 18px 22px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); margin: 15px 0 30px 0;">
+          <div class="live-time-row">
+            <div class="live-time-main">
+              <div id="live-clock-time" class="live-clock-time">--:--:--</div>
+              <div id="live-clock-date" class="live-clock-date">加载时间中...</div>
+            </div>
+            <div id="festival-greeting-badge" class="festival-greeting-badge" style="display: none;"></div>
+          </div>
+        </div>
+
         <!-- 2. 年度动态进度条 -->
         <h3 style="margin-top: 30px; font-size: 1.2rem; font-weight: 600;">⏳ 年度进度</h3>
         <div class="stat-card" style="padding: 20px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); margin: 15px 0 30px 0;">
@@ -75,17 +123,15 @@
             <span><i class="fa-regular fa-calendar-days" style="margin-right: 5px;"></i> <span id="current-year-label">今年</span>已过去</span>
             <span id="year-progress-text" style="font-weight: bold; color: inherit;">0%</span>
           </div>
-          <!-- 进度条轨道 -->
           <div style="width: 100%; height: 10px; background: rgba(0,0,0,0.08); border-radius: 5px; overflow: hidden;">
             <div id="year-progress-bar" style="width: 0%; height: 100%; background: #3f51b5; border-radius: 5px; transition: width 0.5s ease;"></div>
           </div>
         </div>
 
-        <!-- 3. 实时访问数据（三卡片豪华版：UV + PV + 评论总数） -->
+        <!-- 3. 实时访问数据 -->
         <h3 style="margin-top: 30px; font-size: 1.2rem; font-weight: 600;">📊 实时访问数据</h3>
         <div class="site-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; margin: 15px 0;">
-          
-          <!-- 独立访客 (UV) —— 借助不蒜子提供 -->
+
           <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
             <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
               <i class="fa-solid fa-users" style="margin-right: 5px;"></i> 本站总访客数 (UV)
@@ -95,7 +141,6 @@
             </div>
           </div>
 
-          <!-- 站点总访问量 (PV) -->
           <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
             <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
               <i class="fa-solid fa-eye" style="margin-right: 5px;"></i> 站点总访问量 (PV)
@@ -107,7 +152,6 @@
             </div>
           </div>
 
-          <!-- 全站评论总数（仅在开启 Waline 时显示） -->
           <% if (hasWaline) { %>
             <div class="stat-card" style="padding: 15px; background: rgba(0,0,0,0.03); border-radius: 10px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
               <div style="font-size: 0.85rem; color: rgba(0,0,0,0.6); margin-bottom: 5px;">
@@ -124,7 +168,6 @@
         <%- page.content %>
       </div>
 
-      <!-- 评论区 -->
       <% if (hasWaline && page.comments !== false) { %>
         <div class="post-comments-section" style="margin-top: 40px; border-top: 1px solid rgba(0,0,0,0.08); padding-top: 30px;">
           <h3 style="font-size: 1.2rem; margin-bottom: 20px; font-weight: 600;">留言板</h3>
@@ -136,8 +179,192 @@
   </div>
 </div>
 
-<!-- 樣式與動態計算腳本 -->
+<div id="festival-fx-layer" class="festival-fx-layer" aria-hidden="true"></div>
+<canvas id="newyear-fireworks-canvas" class="newyear-fireworks-canvas" aria-hidden="true"></canvas>
+
 <style>
+  .live-time-card {
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease;
+  }
+
+  .live-time-row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+  }
+
+  .live-time-card.is-festival .live-time-row {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .live-time-main {
+    width: 100%;
+  }
+
+  .live-clock-time {
+    font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+    font-weight: 700;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .live-clock-date {
+    font-size: 0.92rem;
+    color: rgba(0, 0, 0, 0.65);
+    margin-top: 4px;
+    letter-spacing: 0.3px;
+  }
+
+  .festival-greeting-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.94rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, rgba(255, 193, 7, 0.2), rgba(255, 87, 34, 0.16));
+    border: 1px solid rgba(255, 152, 0, 0.35);
+    color: #c62828;
+    animation: festival-badge-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .live-time-card.is-festival .festival-greeting-badge {
+    align-self: flex-end;
+  }
+
+  @media (min-width: 640px) {
+    .live-time-card.is-festival .live-time-row {
+      padding-right: 0;
+    }
+
+    .live-time-card.is-festival .festival-greeting-badge {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      align-self: auto;
+    }
+  }
+
+  .live-time-card.is-festival {
+    border-color: rgba(255, 152, 0, 0.45) !important;
+    box-shadow: 0 4px 18px rgba(255, 152, 0, 0.12);
+  }
+
+  .live-time-card.theme-christmas.is-festival {
+    border-color: rgba(46, 125, 50, 0.45) !important;
+    box-shadow: 0 4px 18px rgba(46, 125, 50, 0.14);
+  }
+
+  .live-time-card.theme-christmas .festival-greeting-badge {
+    background: linear-gradient(135deg, rgba(211, 47, 47, 0.14), rgba(46, 125, 50, 0.16));
+    border-color: rgba(46, 125, 50, 0.35);
+    color: #1b5e20;
+  }
+
+  .live-time-card.theme-love .festival-greeting-badge {
+    background: linear-gradient(135deg, rgba(233, 30, 99, 0.15), rgba(255, 128, 171, 0.2));
+    border-color: rgba(233, 30, 99, 0.35);
+    color: #ad1457;
+  }
+
+  .live-time-card.theme-moon .festival-greeting-badge {
+    background: linear-gradient(135deg, rgba(63, 81, 181, 0.14), rgba(255, 193, 7, 0.2));
+    border-color: rgba(121, 134, 203, 0.4);
+    color: #283593;
+  }
+
+  .live-time-card.theme-spooky .festival-greeting-badge {
+    background: linear-gradient(135deg, rgba(255, 111, 0, 0.18), rgba(106, 27, 154, 0.16));
+    border-color: rgba(255, 111, 0, 0.4);
+    color: #e65100;
+  }
+
+  .festival-switch-btn {
+    appearance: none;
+    border: 1px solid rgba(63, 81, 181, 0.3);
+    background: rgba(63, 81, 181, 0.08);
+    color: #3f51b5;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.15s ease;
+  }
+
+  .festival-switch-btn:hover {
+    background: rgba(63, 81, 181, 0.16);
+  }
+
+  .festival-switch-btn:active {
+    transform: scale(0.97);
+  }
+
+  .festival-fx-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 9998;
+  }
+
+  .newyear-fireworks-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 9999;
+    display: none;
+  }
+
+  .festival-particle {
+    position: fixed;
+    top: -36px;
+    user-select: none;
+    pointer-events: none;
+    will-change: transform;
+    animation: festival-fall linear infinite;
+  }
+
+  @keyframes festival-fall {
+    0% {
+      transform: translate3d(0, -10vh, 0) rotate(0deg);
+      opacity: 0;
+    }
+    10% {
+      opacity: 0.92;
+    }
+    90% {
+      opacity: 0.88;
+    }
+    100% {
+      transform: translate3d(var(--drift, 24px), 112vh, 0) rotate(360deg);
+      opacity: 0;
+    }
+  }
+
+  @keyframes festival-badge-pop {
+    0% {
+      opacity: 0;
+      scale: 0.9;
+    }
+    100% {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+
   html.dark .stat-card {
     background: rgba(255,255,255,0.03) !important;
     border-color: rgba(255,255,255,0.08) !important;
@@ -146,12 +373,43 @@
   html.dark .stat-card div {
     color: rgba(255,255,255,0.6) !important;
   }
+  html.dark .live-clock-time {
+    color: #f3f6ff !important;
+  }
+  html.dark .festival-greeting-badge {
+    color: #ffd54f !important;
+    background: linear-gradient(135deg, rgba(255, 193, 7, 0.16), rgba(255, 87, 34, 0.18));
+  }
+  html.dark .live-time-card.theme-christmas .festival-greeting-badge {
+    color: #81c784 !important;
+  }
+  html.dark .live-time-card.theme-love .festival-greeting-badge {
+    color: #f48fb1 !important;
+  }
+  html.dark .live-time-card.theme-moon .festival-greeting-badge {
+    color: #9fa8da !important;
+  }
+  html.dark .live-time-card.theme-spooky .festival-greeting-badge {
+    color: #ffb74d !important;
+  }
+  html.dark .festival-switch-btn {
+    border-color: rgba(159, 168, 218, 0.35);
+    background: rgba(159, 168, 218, 0.12);
+    color: #c5cae9;
+  }
   html.dark .post-comments-section {
     border-top-color: rgba(255, 255, 255, 0.1) !important;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .festival-particle,
+    .newyear-fireworks-canvas {
+      animation: none;
+      display: none;
+    }
+  }
 </style>
 
-<!-- 引入不蒜子脚本以支持 UV 数据 -->
 <script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 <% if (hasWaline) { %>
 <script>
@@ -183,3 +441,449 @@
 })();
 </script>
 <% } %>
+
+<script>
+(function () {
+  if (window.statsFestivalCleanup) {
+    window.statsFestivalCleanup();
+  }
+
+  var rootEl = document.querySelector('[data-fx-count]');
+  var configuredCount = rootEl ? parseInt(rootEl.getAttribute('data-fx-count'), 10) : 45;
+  var particleCount = Number.isFinite(configuredCount) && configuredCount >= 0 ? configuredCount : 45;
+  var fxEnabled = rootEl ? rootEl.getAttribute('data-fx-enabled') !== 'false' : true;
+  var fwConfigEnabled = rootEl ? rootEl.getAttribute('data-fx-fireworks') !== 'false' : true;
+
+  var clockEl = document.getElementById('live-clock-time');
+  var dateEl = document.getElementById('live-clock-date');
+  var cardEl = document.getElementById('live-time-card');
+  var badgeEl = document.getElementById('festival-greeting-badge');
+  var fxLayer = document.getElementById('festival-fx-layer');
+  var fwCanvas = document.getElementById('newyear-fireworks-canvas');
+  var testBtn = document.getElementById('festival-test-btn');
+  var testLabel = document.getElementById('festival-test-label');
+
+  if (!clockEl || !dateEl || !cardEl || !badgeEl) return;
+
+  var PRESETS = [
+    { key: 'auto', label: '自动识别', data: null },
+    {
+      key: 'newyear_fw',
+      label: '跨年烟花（10分钟）',
+      data: { greeting: '新年快乐 🎆🥂✨', theme: 'theme-festive', particles: ['🎉', '✨', '🎊', '🥂'], fireworks: true }
+    },
+    {
+      key: 'christmas',
+      label: '圣诞节',
+      data: { greeting: '圣诞快乐 🎄🎅❄️', theme: 'theme-christmas', particles: ['❄️', '❅', '🎄', '✨'], fireworks: false }
+    },
+    {
+      key: 'spring',
+      label: '春节',
+      data: { greeting: '春节快乐 🧧🏮🎆', theme: 'theme-festive', particles: ['🧧', '🏮', '✨', '🎊'], fireworks: false }
+    },
+    {
+      key: 'midautumn',
+      label: '中秋节',
+      data: { greeting: '中秋快乐 🌕🥮🐇', theme: 'theme-moon', particles: ['🌕', '✨', '🌸', '🐇'], fireworks: false }
+    },
+    {
+      key: 'valentine',
+      label: '情人节',
+      data: { greeting: '情人节快乐 💖🌹✨', theme: 'theme-love', particles: ['💖', '🌸', '💕', '✨'], fireworks: false }
+    },
+    {
+      key: 'halloween',
+      label: '万圣夜',
+      data: { greeting: '万圣节快乐 🎃👻🦇', theme: 'theme-spooky', particles: ['🎃', '👻', '🦇', '✨'], fireworks: false }
+    },
+    {
+      key: 'none',
+      label: '平日（无节日）',
+      data: { greeting: '', theme: '', particles: [], fireworks: false }
+    }
+  ];
+
+  var presetIndex = 0;
+  var activeStateKey = '';
+  var weekNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+  // 离屏光晕缓存 + 轻量烟花引擎
+  var fwCtx = fwCanvas ? fwCanvas.getContext('2d') : null;
+  var spriteCache = {};
+  var fwRafId = null;
+  var fwSpawnTimer = null;
+  var fwSparks = [];
+  var fwRunning = false;
+  var MAX_SPARKS = 260;
+
+  function getGlowSprite(color) {
+    if (spriteCache[color]) return spriteCache[color];
+    var size = 28;
+    var c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.32, color);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    spriteCache[color] = c;
+    return c;
+  }
+
+  function resizeFireworksCanvas() {
+    if (!fwCanvas) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    fwCanvas.width = Math.floor(window.innerWidth * dpr);
+    fwCanvas.height = Math.floor(window.innerHeight * dpr);
+    if (fwCtx) {
+      fwCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  function spawnFireworkBurst() {
+    if (!fwCanvas || !fwCtx || fwSparks.length >= MAX_SPARKS) return;
+    var palettes = [
+      ['#ff3d00', '#ff9100', '#ffe57f'],
+      ['#ff1744', '#ff80ab', '#ffffff'],
+      ['#00e5ff', '#2979ff', '#b3e5fc'],
+      ['#00e676', '#aeea00', '#ffff8d'],
+      ['#d500f9', '#ea80fc', '#ffe57f']
+    ];
+    var palette = palettes[Math.floor(Math.random() * palettes.length)];
+    var cx = window.innerWidth * (0.16 + Math.random() * 0.68);
+    var cy = window.innerHeight * (0.14 + Math.random() * 0.32);
+    var total = 42;
+
+    for (var i = 0; i < total; i++) {
+      if (fwSparks.length >= MAX_SPARKS) break;
+      var angle = (Math.PI * 2 * i) / total + (Math.random() - 0.5) * 0.14;
+      var speed = 3.0 + Math.random() * 5.6;
+      var color = palette[i % palette.length];
+      fwSparks.push({
+        x: cx,
+        y: cy,
+        prevX: cx,
+        prevY: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1,
+        decay: 0.015 + Math.random() * 0.012,
+        scale: 0.85 + Math.random() * 0.75,
+        color: color,
+        sprite: getGlowSprite(color)
+      });
+    }
+  }
+
+  function renderFireworksFrame() {
+    if (!fwRunning || !fwCtx || !fwCanvas) return;
+    fwCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    fwCtx.globalCompositeOperation = 'lighter';
+
+    for (var i = fwSparks.length - 1; i >= 0; i--) {
+      var s = fwSparks[i];
+      s.prevX = s.x;
+      s.prevY = s.y;
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vy += 0.085;
+      s.vx *= 0.982;
+      s.alpha -= s.decay;
+
+      if (s.alpha <= 0) {
+        fwSparks.splice(i, 1);
+        continue;
+      }
+
+      var a = Math.max(0, s.alpha);
+      fwCtx.globalAlpha = a * 0.65;
+      fwCtx.strokeStyle = s.color;
+      fwCtx.lineWidth = 2.2 * s.scale;
+      fwCtx.beginPath();
+      fwCtx.moveTo(s.prevX, s.prevY);
+      fwCtx.lineTo(s.x, s.y);
+      fwCtx.stroke();
+
+      var drawSize = 24 * s.scale;
+      fwCtx.globalAlpha = a;
+      fwCtx.drawImage(s.sprite, s.x - drawSize / 2, s.y - drawSize / 2, drawSize, drawSize);
+    }
+
+    fwCtx.globalCompositeOperation = 'source-over';
+    fwCtx.globalAlpha = 1;
+    fwRafId = window.requestAnimationFrame(renderFireworksFrame);
+  }
+
+  function startFireworks() {
+    if (!fwCanvas || !fwCtx || fwRunning) return;
+    fwRunning = true;
+    resizeFireworksCanvas();
+    fwCanvas.style.display = 'block';
+    spawnFireworkBurst();
+    fwSpawnTimer = window.setInterval(spawnFireworkBurst, 1150);
+    fwRafId = window.requestAnimationFrame(renderFireworksFrame);
+  }
+
+  function stopFireworks() {
+    fwRunning = false;
+    if (fwSpawnTimer) {
+      window.clearInterval(fwSpawnTimer);
+      fwSpawnTimer = null;
+    }
+    if (fwRafId) {
+      window.cancelAnimationFrame(fwRafId);
+      fwRafId = null;
+    }
+    fwSparks = [];
+    if (fwCtx && fwCanvas) {
+      fwCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      fwCanvas.style.display = 'none';
+    }
+  }
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function isNewYearFireworksWindow(now) {
+    var m = now.getMonth() + 1;
+    var d = now.getDate();
+    var mins = now.getHours() * 60 + now.getMinutes();
+    return (m === 12 && d === 31 && mins >= 23 * 60 + 55) || (m === 1 && d === 1 && mins <= 5);
+  }
+
+  function getLunarMonthDay(dateObj) {
+    try {
+      var fmt = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
+        month: 'numeric',
+        day: 'numeric'
+      });
+      var parts = fmt.formatToParts(dateObj);
+      var m = '';
+      var d = '';
+      parts.forEach(function (p) {
+        if (p.type === 'month') m = p.value;
+        if (p.type === 'day') d = p.value;
+      });
+      return { month: m, day: d };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function detectRealFestival(now) {
+    var m = now.getMonth() + 1;
+    var d = now.getDate();
+    var inFireworksWindow = fwConfigEnabled && isNewYearFireworksWindow(now);
+
+    if (m === 1 && d === 1) {
+      return {
+        key: 'newyear' + (inFireworksWindow ? '_fw' : ''),
+        greeting: '新年快乐 🎆🥂✨',
+        theme: 'theme-festive',
+        particles: ['🎉', '✨', '🎊', '🥂'],
+        fireworks: inFireworksWindow
+      };
+    }
+    if (m === 2 && d === 14) {
+      return { key: 'valentine', greeting: '情人节快乐 💖🌹✨', theme: 'theme-love', particles: ['💖', '🌸', '💕'], fireworks: false };
+    }
+    if (m === 5 && d === 1) {
+      return { key: 'labor', greeting: '劳动节快乐 🌻🎉✨', theme: 'theme-festive', particles: ['🌻', '✨', '🎉'], fireworks: false };
+    }
+    if (m === 6 && d === 1) {
+      return { key: 'children', greeting: '儿童节快乐 🎈🍭🧸', theme: 'theme-festive', particles: ['🎈', '🍭', '✨'], fireworks: false };
+    }
+    if (m === 10 && d === 1) {
+      return { key: 'national', greeting: '国庆快乐 🇨🇳🎆🎉', theme: 'theme-festive', particles: ['🎉', '✨', '🎊'], fireworks: false };
+    }
+    if (m === 10 && d === 31) {
+      return { key: 'halloween', greeting: '万圣节快乐 🎃👻🦇', theme: 'theme-spooky', particles: ['🎃', '👻', '🦇'], fireworks: false };
+    }
+    if (m === 12 && d === 24) {
+      return { key: 'christmaseve', greeting: '平安夜快乐 🍎🎄❄️', theme: 'theme-christmas', particles: ['❄️', '❅', '🍎', '✨'], fireworks: false };
+    }
+    if (m === 12 && d === 25) {
+      return { key: 'christmas', greeting: '圣诞快乐 🎄🎅❄️', theme: 'theme-christmas', particles: ['❄️', '❅', '🎄', '✨'], fireworks: false };
+    }
+
+    var lunar = getLunarMonthDay(now);
+    if (lunar) {
+      var tomorrowLunar = getLunarMonthDay(new Date(now.getTime() + 86400000));
+      if (tomorrowLunar && (tomorrowLunar.month === '1' || tomorrowLunar.month === '正月') && tomorrowLunar.day === '1') {
+        return { key: 'chuxi', greeting: '除夕快乐 🧨🥟🏮', theme: 'theme-festive', particles: ['🧨', '🏮', '✨', '🧧'], fireworks: false };
+      }
+      if ((lunar.month === '1' || lunar.month === '正月') && lunar.day === '1') {
+        return { key: 'spring', greeting: '春节快乐 🧧🏮🎆', theme: 'theme-festive', particles: ['🧧', '🏮', '✨', '🎊'], fireworks: false };
+      }
+      if ((lunar.month === '1' || lunar.month === '正月') && lunar.day === '15') {
+        return { key: 'lantern', greeting: '元宵节快乐 🏮🍡🌕', theme: 'theme-festive', particles: ['🏮', '✨', '🌕'], fireworks: false };
+      }
+      if ((lunar.month === '5' || lunar.month === '五月') && lunar.day === '5') {
+        return { key: 'dragonboat', greeting: '端午安康 🐲🎋✨', theme: 'theme-christmas', particles: ['🎋', '✨', '🍃'], fireworks: false };
+      }
+      if ((lunar.month === '7' || lunar.month === '七月') && lunar.day === '7') {
+        return { key: 'qixi', greeting: '七夕快乐 🌌💞✨', theme: 'theme-love', particles: ['💞', '✨', '🌸'], fireworks: false };
+      }
+      if ((lunar.month === '8' || lunar.month === '八月') && lunar.day === '15') {
+        return { key: 'midautumn', greeting: '中秋快乐 🌕🥮🐇', theme: 'theme-moon', particles: ['🌕', '✨', '🌸', '🐇'], fireworks: false };
+      }
+    }
+
+    return {
+      key: 'none' + (inFireworksWindow ? '_fw' : ''),
+      greeting: inFireworksWindow ? '新年快乐 🎆' : '',
+      theme: inFireworksWindow ? 'theme-festive' : '',
+      particles: inFireworksWindow ? ['🎉', '✨'] : [],
+      fireworks: inFireworksWindow
+    };
+  }
+
+  function renderParticles(particles) {
+    if (!fxLayer) return;
+    fxLayer.innerHTML = '';
+    if (!fxEnabled || !particles || particles.length === 0 || particleCount <= 0) return;
+
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < particleCount; i++) {
+      var span = document.createElement('span');
+      span.className = 'festival-particle';
+      span.textContent = particles[i % particles.length];
+      span.style.left = (Math.random() * 98).toFixed(2) + 'vw';
+      span.style.fontSize = (13 + Math.random() * 13).toFixed(0) + 'px';
+      span.style.animationDuration = (5.5 + Math.random() * 6.5).toFixed(2) + 's';
+      span.style.animationDelay = (-Math.random() * 9).toFixed(2) + 's';
+      span.style.setProperty('--drift', ((Math.random() - 0.5) * 110).toFixed(0) + 'px');
+      frag.appendChild(span);
+    }
+    fxLayer.appendChild(frag);
+  }
+
+  var unlockNoticeTimer = null;
+
+  function applyFestival(fest) {
+    if (activeStateKey === fest.key) return;
+    activeStateKey = fest.key;
+
+    cardEl.classList.remove('is-festival', 'theme-christmas', 'theme-festive', 'theme-love', 'theme-moon', 'theme-spooky');
+
+    if (fest.greeting) {
+      cardEl.classList.add('is-festival');
+      if (fest.theme) cardEl.classList.add(fest.theme);
+      badgeEl.textContent = fest.greeting;
+      badgeEl.style.display = 'inline-flex';
+    } else {
+      badgeEl.style.display = 'none';
+      badgeEl.textContent = '';
+    }
+
+    if (!fxEnabled) {
+      renderParticles([]);
+      stopFireworks();
+      return;
+    }
+
+    renderParticles(fest.greeting ? fest.particles : []);
+    if (fest.fireworks && fwConfigEnabled) {
+      startFireworks();
+    } else {
+      stopFireworks();
+    }
+  }
+
+  function tick() {
+    var now = new Date();
+    clockEl.textContent = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+    dateEl.textContent = now.getFullYear() + ' 年 ' + pad2(now.getMonth() + 1) + ' 月 ' + pad2(now.getDate()) + ' 日 · ' + weekNames[now.getDay()];
+
+    var currentPreset = PRESETS[presetIndex];
+    if (currentPreset.key === 'auto') {
+      applyFestival(detectRealFestival(now));
+    } else {
+      applyFestival({
+        key: currentPreset.key,
+        greeting: currentPreset.data.greeting,
+        theme: currentPreset.data.theme,
+        particles: currentPreset.data.particles,
+        fireworks: !!currentPreset.data.fireworks
+      });
+    }
+  }
+
+  var unlockClicks = 0;
+  var unlockTimer = null;
+  var testBtnUnlocked = false;
+
+  function handleCardSecretUnlock() {
+    if (testBtnUnlocked || !testBtn) return;
+
+    unlockClicks += 1;
+    if (unlockTimer) {
+      window.clearTimeout(unlockTimer);
+    }
+
+    unlockTimer = window.setTimeout(function () {
+      unlockClicks = 0;
+      unlockTimer = null;
+    }, 2500);
+
+    if (unlockClicks >= 10) {
+      testBtnUnlocked = true;
+      unlockClicks = 0;
+      if (unlockTimer) {
+        window.clearTimeout(unlockTimer);
+        unlockTimer = null;
+      }
+      testBtn.style.display = '';
+      cardEl.classList.add('is-festival');
+      badgeEl.textContent = '已解锁节日测试按钮 ✨';
+      badgeEl.style.display = 'inline-flex';
+      if (unlockNoticeTimer) {
+        window.clearTimeout(unlockNoticeTimer);
+      }
+      unlockNoticeTimer = window.setTimeout(function () {
+        unlockNoticeTimer = null;
+        activeStateKey = '';
+        tick();
+      }, 1400);
+    }
+  }
+
+  cardEl.style.cursor = 'pointer';
+  cardEl.addEventListener('click', handleCardSecretUnlock);
+
+  if (testBtn && testLabel) {
+    testBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      presetIndex = (presetIndex + 1) % PRESETS.length;
+      testLabel.textContent = '测试：' + PRESETS[presetIndex].label;
+      tick();
+    });
+  }
+
+  window.addEventListener('resize', resizeFireworksCanvas);
+
+  tick();
+  var timerId = window.setInterval(tick, 1000);
+
+  window.statsFestivalCleanup = function () {
+    window.clearInterval(timerId);
+    if (unlockTimer) {
+      window.clearTimeout(unlockTimer);
+      unlockTimer = null;
+    }
+    if (unlockNoticeTimer) {
+      window.clearTimeout(unlockNoticeTimer);
+      unlockNoticeTimer = null;
+    }
+    cardEl.removeEventListener('click', handleCardSecretUnlock);
+    window.removeEventListener('resize', resizeFireworksCanvas);
+    stopFireworks();
+    if (fxLayer) fxLayer.innerHTML = '';
+  };
+})();
+</script>
