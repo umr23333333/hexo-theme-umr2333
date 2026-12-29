@@ -49,8 +49,8 @@ falling_effect:
   count: 30            # 同時飘落的数量 (建议 20-50 之间，不影响页面性能)
 
 festival_fx:
-enable: true       # 节日特效总开关（false 时关闭飘落与跨年烟花）
-  count: 45        # 飘落粒子数量（建议 25~80）
+  enable: true       # 节日特效总开关
+  count: 45          # 飘落粒子数量（建议 25~80）
   fireworks: true    # 跨年烟花开关
 
 # 背景音乐配置
